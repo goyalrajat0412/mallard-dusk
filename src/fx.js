@@ -36,6 +36,7 @@ export class Effects {
     this.water.ripple(x, z, size); 
     for (let i = 0; i < 46 * size; i++) { const k = this.di, a = Math.random() * 6.28, r = Math.random() * 1.7; this.dp.set([x, 0.06, z], k * 3); this.dv[k].set(Math.cos(a) * r, 2.4 + Math.random() * 4 * size, Math.sin(a) * r); this.da[k] = 1; this.di = (k + 1) % this.dn; }
   }
+  glint(p) { const k = this.di; this.dp.set([p.x, p.y, p.z], k * 3); this.dv[k].set(Math.random() - 0.5, 1.2 + Math.random(), 0); this.da[k] = 0.9; this.di = (k + 1) % this.dn; }
   shoot(to, cam) {
     const u = this.flash.material.uniforms; u.k.value = 1; u.r.value = Math.random() * 6; this.lamp.intensity = 12;
     const from = new THREE.Vector3(cam.position.x * 1 + (to.x - cam.position.x) * 0.03, 0.98, -2); this.flash.position.copy(from); this.flash.lookAt(cam.position);

@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /scores/{id} {
+      // Anyone can read the table and add a believable score. Nobody can change or delete one.
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['name', 'score', 'round', 'how', 'at'])
+        && request.resource.data.keys().hasAll(['name', 'score', 'round', 'how', 'at'])
+        && request.resource.data.name is string && request.resource.data.name.matches('^[A-Z0-9]{1,3}$')
+        && request.resource.data.round is int && request.resource.data.round >= 1 && request.resource.data.round <= 100
+        && request.resource.data.score is int && request.resource.data.score > 0
+        && request.resource.data.score <= request.resource.data.round * 60000
+        && request.resource.data.score % 10 == 0
+        && request.resource.data.how in ['hand', 'mouse']
+        && request.resource.data.at is timestamp
+        && request.resource.data.at > request.time - duration.value(1, 'd')
+        && request.resource.data.at < request.time + duration.value(1, 'd');
+    }
+  }
+}

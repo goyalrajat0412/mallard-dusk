@@ -6,6 +6,9 @@ export const KINDS = {
   mallard: { points: 100, speed: 1, head: "#0b6b45", ring: "#f4f1e6", breast: "#5d2f1c", flank: "#b9b3a6", back: "#6f6256", rump: "#17181c", bill: "#e8b62c", cover: "#8d8073", flight: "#5b5048", patch: "#2b4fd0", sheen: 1, glow: 0 },
   teal: { points: 200, speed: 1.28, head: "#8a3a1c", ring: "#d8c08a", breast: "#c9a67a", flank: "#8f9aa3", back: "#59646e", rump: "#22252b", bill: "#2d3036", cover: "#6c8fa8", flight: "#3d444c", patch: "#12a36c", sheen: 0.6, glow: 0 },
   golden: { points: 1000, speed: 1.55, head: "#ffb400", ring: "#fff3c4", breast: "#e08a00", flank: "#ffb81c", back: "#d98a06", rump: "#b86a00", bill: "#ff7a1a", cover: "#ffae12", flight: "#c97700", patch: "#fff0b0", sheen: 1, glow: 0.28 },
+  silver: { points: 2500, speed: 2.05, head: "#dfe9f7", ring: "#8fb4e8", breast: "#c3d2ea", flank: "#e8f0fb", back: "#a9bcd8", rump: "#7f93b5", bill: "#54688c", cover: "#cfdcf0", flight: "#93a8cc", patch: "#5fd0ff", sheen: 1, glow: 0.4 },
+  // A wind-up toy. Not a duck: don't shoot it.
+  decoy: { points: -500, speed: 0.85, head: "#c22a1c", ring: "#fff6e2", breast: "#fff6e2", flank: "#c22a1c", back: "#c22a1c", rump: "#fff6e2", bill: "#e9b13c", cover: "#fff6e2", flight: "#c22a1c", patch: "#c22a1c", sheen: 0, glow: 0, toy: true },
 };
 
 const speck = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5; return s - Math.floor(s); };
@@ -17,6 +20,7 @@ function bodyGeo(k) {
     [0, 0.02, -0.32, 0.165, 0.165], [0, 0.085, -0.45, 0.1, 0.105], [0, 0.14, -0.57, 0.077, 0.08], [0, 0.175, -0.68, 0.093, 0.098], [0, 0.178, -0.77, 0.083, 0.082], [0, 0.155, -0.835, 0.05, 0.042], [0, 0.145, -0.86, 0.02, 0.018],
   ], (t, a, p) => {
     const top = Math.cos(a), n = speck(Math.round(p.x * 60), Math.round(p.y * 60), Math.round(p.z * 50));
+    if (k.toy && p.z > -0.5) return c.set(Math.sin(p.z * 23 + 1) > 0 ? k.flank : k.ring);
     if (p.z < -0.525) c.set(k.head); else if (p.z < -0.485) c.set(k.ring);
     else if (p.z < -0.24 + top * 0.05) c.set(k.breast).multiplyScalar(0.85 + n * 0.3);
     else if (p.z > 0.4) c.set(p.z > 0.53 ? k.ring : k.rump);
@@ -41,6 +45,10 @@ function eyesGeo() {
 
 // Each wing is two hinged panels, so it folds on the way up and spreads on the way down.
 function wingGeo(k) {
+  if (k.toy) { // flat painted planks
+    const plank = (w, d, x, z) => { const g = new THREE.BoxGeometry(w, 0.022, d, 8, 1, 1).toNonIndexed(), p = g.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color(); for (let i = 0; i < p.count; i++) { c.set(Math.floor(i / 6) % 8 % 2 ? k.flank : k.ring); col.set([c.r, c.g, c.b], i * 3); } g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.translate(x, 0, z); return g; };
+    return [join([plank(0.38, 0.3, 0.19, 0.03)]), join([plank(0.34, 0.22, 0.17, 0.02)])];
+  }
   const inner = [], outer = [];
   for (let i = 0; i < 9; i++) { // long feathers of the inner wing, with the bright patch
     const x = i * 0.04, f = feather(0.27, 0.075, (t, s) => (i > 1 && t > 0.42 && t < 0.86 ? k.patch : t >= 0.86 ? k.ring : k.flight), 0.05); f.rotateY(-Math.PI / 2 + 0.05 + i * 0.012); f.translate(x, -0.004 * i, 0.03); inner.push(f);
@@ -95,6 +103,12 @@ export class Duck {
       g.add(new THREE.Mesh(a, p.plume), h); h.add(new THREE.Mesh(b, p.plume)); this.tilt.add(g); return { g, h, s };
     };
     this.wings = [wing(1, p.wi, p.wo), wing(-1, p.wiL, p.woL)];
+    if (this.info.toy) { // the wind-up key on its back
+      const brass = new THREE.MeshStandardMaterial({ color: "#d9a441", metalness: 0.7, roughness: 0.3 }), k = (this.key = new THREE.Group()); k.position.set(0, 0.17, 0.08);
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.2, 10), brass); bar.position.y = 0.08; k.add(bar);
+      for (const s of [-1, 1]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.022, 8, 20), brass); ring.position.set(s * 0.085, 0.23, 0); k.add(ring); }
+      this.tilt.add(k);
+    }
     this.phase = Math.random() * 6; this.flap = 1; this.beat = false;
   }
   // rate: wing beats, spread 0..1: 1 flapping, 0 limp
@@ -106,6 +120,7 @@ export class Duck {
       w.g.rotation.set(Math.cos(this.phase) * 0.22 * (1 - limp), w.s * -0.1 - w.s * 0.25 * Math.max(0, lag) * (1 - limp), w.s * a);
       w.h.rotation.set(0, -w.s * 0.35 * Math.max(0, s), w.s * b);
     }
+    if (this.key) this.key.rotation.y += dt * 5;
     this.tilt.position.y = -s * 0.05 * (1 - limp);
   }
 }

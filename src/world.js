@@ -27,7 +27,7 @@ const MOODS = [
 export const U = {
   time: { value: 0 }, top: { value: C(0) }, mid: { value: C(0) }, low: { value: C(0) }, sun: { value: C(0) }, power: { value: 1 },
   cloud: { value: C(0) }, shade: { value: C(0) }, haze: { value: C(0) }, deep: { value: C(0) }, leaf: { value: C(0) }, root: { value: C(0) },
-  sky: { value: C(0) }, stars: { value: 0 }, at: { value: new THREE.Vector3() },
+  sky: { value: C(0) }, stars: { value: 0 }, fog: { value: 0 }, rain: { value: 0 }, at: { value: new THREE.Vector3() },
 };
 
 const NOISE = /* glsl */ `${SAFE}
@@ -35,9 +35,10 @@ float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return s;}`;
 const HAZE = /* glsl */ `
-uniform vec3 haze,sun,at;uniform float power;
-vec3 air(vec3 c,vec3 wp,float k){vec3 d=wp-cameraPosition;float l=length(d);float f=1.-exp(-pw(l*k,1.25));
-float g=pw(max(dot(d/l,at),0.),6.);return mix(c,haze*(.72+.22*power)+sun*g*.3*power,f);}`;
+uniform vec3 haze,sun,at;uniform float power,fog,rain;
+vec3 dull(vec3 c){return mix(c,vec3(dot(c,vec3(.3,.5,.2)))*vec3(.92,1.,1.1),rain*.55);}
+vec3 air(vec3 c,vec3 wp,float k){vec3 d=wp-cameraPosition;float l=length(d);float f=1.-exp(-pw(l*k*(1.+fog*1.9),1.25));
+float g=pw(max(dot(d/l,at),0.),6.);return mix(c,dull(haze*(.72+.22*power))*(1.-rain*.12)+sun*g*.3*power,f);}`;
 
 /* ---------- Sky ---------- */
 
@@ -45,7 +46,7 @@ function makeSky() {
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, uniforms: U,
     vertexShader: `varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position=p.xyww;}`,
-    fragmentShader: `varying vec3 d;uniform vec3 top,mid,low,sun,cloud,shade,at;uniform float time,power,stars;${NOISE}
+    fragmentShader: `varying vec3 d;uniform vec3 top,mid,low,sun,cloud,shade,at,haze;uniform float time,power,stars,fog,rain;${NOISE}
     void main(){vec3 v=nz(d);float y=max(v.y,0.);float s=max(dot(v,at),0.);
       vec3 c=mix(low,mid,smoothstep(0.,.2,y));c=mix(c,top,smoothstep(.1,.62,y));
       c+=sun*power*(pw(s,7.)*.2+pw(s,90.)*.4);
@@ -61,7 +62,9 @@ function makeSky() {
       c=mix(c,cc,a*.86);
       float w=smoothstep(.5,.9,fbm(vec2(p.x*.5,p.y*2.6)+9.));c=mix(c,cloud+sun*power*s*s*.4,w*.35*smoothstep(.03,.2,y));
       // the sun or moon
-      float disc=smoothstep(.99935,.9996,s);c+=sun*disc*(stars>.6?2.2:16.)*(1.-a*.7);
+      float disc=smoothstep(.99935,.9996,s);c+=sun*disc*(stars>.6?2.2:16.)*(1.-a*.7)*(1.-rain*.92)*(1.-fog*.6);
+      {vec3 g=mix(shade,haze,.35+.3*n)*(.55+.5*n);g=mix(g,vec3(dot(g,vec3(.3,.5,.2)))*vec3(.92,1.,1.1),.55);g+=haze*.16;c=mix(c,g,rain*.86);}
+      c=mix(c,haze*(.72+.22*power)+sun*pw(s,6.)*.35*power,max(fog*.92*exp(-y*3.2),rain*.2*exp(-y*7.)));
       gl_FragColor=vec4(c,1.);}`,
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), m);
@@ -84,6 +87,8 @@ function makeWater(res) {
       vec2 e=vec2(.05+l*.0012,0.);float h=hgt(w.xz);vec2 s=vec2(hgt(w.xz+e.xy)-h,hgt(w.xz+e.yx)-h)/e.x;
       s*=.075*(1.-smoothstep(20.,130.,l)*.65)*(.55+.9*vn(w.xz*.06+time*.02));
       float foam=0.;
+      if(rain>.01&&l<60.)for(int k=0;k<2;k++){vec2 g=w.xz*(k==0?1.3:2.1)+float(k)*17.3,id=floor(g),f=fract(g)-.5;float ph=time*(1.1+h21(id+2.)*.5)+h21(id)*9.,cy=floor(ph);ph=fract(ph);
+        f-=(vec2(h21(id+cy),h21(id+cy+5.))-.5)*.5;float r=length(f),a=exp(-pw(abs(r-ph*.4)*22.,2.))*(1.-ph)*rain*(1.-l/60.);s+=f/max(r,.02)*a*.5;foam+=a*.05;}
       for(int i=0;i<${RINGS};i++){vec2 d=w.xz-rings[i].xy;float r=length(d),t=time-rings[i].z;if(t<0.||t>4.)continue;
         float x=r-t*1.9;float a=rings[i].w*exp(-x*x*5.)*exp(-t*1.1);s+=d/max(r,.01)*sin(x*11.)*a*.7;foam+=a*dn(.0,.12,abs(x))*.5;}
       vec3 N=nz(vec3(-s.x,1.,-s.y));
@@ -282,7 +287,7 @@ export function buildWorld(scene, renderer, quality) {
     uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: `${SAFE}attribute float sd;uniform float time;varying float a;void main(){vec3 p=position;float t=time*(.12+sd*.2)+sd*50.;p+=vec3(sin(t*1.3+sd*9.)*1.6,sin(t*.9)*.6,cos(t)*1.2);p.x=mod(p.x+time*.25+17.,34.)-17.;
       a=.35+.65*pw(.5+.5*sin(time*(1.+sd*2.)+sd*60.),3.);vec4 v=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;gl_PointSize=(26.+sd*26.)/-v.z;}`,
-    fragmentShader: `${SAFE}uniform vec3 sun;varying float a;void main(){float d=length(gl_PointCoord-.5);float g=dn(.0,.5,d);gl_FragColor=vec4((sun+.15)*g*g*a*1.6,1.);}`,
+    fragmentShader: `${SAFE}uniform vec3 sun;uniform float rain;varying float a;void main(){float d=length(gl_PointCoord-.5);float g=dn(.0,.5,d);gl_FragColor=vec4((sun+.15)*g*g*a*1.6*(1.-rain),1.);}`,
   }));
   motes.layers.set(NEAR_LAYER); motes.frustumCulled = false; scene.add(motes);
 
@@ -296,6 +301,19 @@ export function buildWorld(scene, renderer, quality) {
   const pm = new THREE.PMREMGenerator(renderer), room = new THREE.Scene(), dome = new THREE.Mesh(sky.geometry, sky.material); room.add(dome);
   const relight = () => { const old = world.env; world.env = pm.fromScene(room, 0.02, 0.1, 10); scene.environment = world.env.texture; scene.environmentIntensity = 0.5; old?.dispose(); };
 
+  // Rain: long thin streaks close to the camera
+  const rn = 1400, rg = new THREE.InstancedBufferGeometry(), quad = new THREE.PlaneGeometry(1, 1); rg.index = quad.index; rg.setAttribute("position", quad.attributes.position); rg.setAttribute("uv", quad.attributes.uv);
+  const rs = new Float32Array(rn * 4); for (let i = 0; i < rs.length; i++) rs[i] = rnd(); rg.setAttribute("sd", new THREE.InstancedBufferAttribute(rs, 4)); rg.instanceCount = rn;
+  const streaks = new THREE.Mesh(rg, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute vec4 sd;uniform float time;varying vec2 u;varying float f;void main(){u=uv;float z=-2.5-sd.y*17.;float sp=15.+sd.w*5.;float y=mod(sd.z*14.-time*sp,14.)-1.;
+      vec3 p=vec3((sd.x-.5)*(6.-z*2.)+cameraPosition.x,y,z+cameraPosition.z);float h=.55+sd.w*.5;p.x+=position.x*(.008-z*.0009)+position.y*h*.09;p.x-=y*.09;p.y+=position.y*h;f=smoothstep(-20.,-8.,z)*.6+.4;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+    fragmentShader: `varying vec2 u;varying float f;uniform vec3 haze,sky,sun;uniform float rain,power;void main(){float a=(1.-abs(u.x-.5)*2.)*smoothstep(0.,.5,u.y)*(1.-smoothstep(.8,1.,u.y));gl_FragColor=vec4((haze*.35+sky*.3+sun*power*.25)*a*f*rain*.42,1.);}` }));
+  streaks.layers.set(NEAR_LAYER); streaks.frustumCulled = false; streaks.visible = false; scene.add(streaks);
+
+  // Weather sits on top of the time of day
+  let base = 1, wantFog = 0, wantRain = 0, litFor = "0 0";
+  const wet = () => { const f = U.fog.value, q = U.rain.value; U.power.value = base * (1 - q * 0.35) * (1 - f * 0.2); key.intensity = 4.2 * U.power.value; scene.fog.density = 0.008 + f * 0.03 + q * 0.008; streaks.visible = q > 0.01; };
+  world.weather = (kind, now) => { wantFog = kind === "fog" ? 1 : kind === "rain" ? 0.25 : 0; wantRain = kind === "rain" ? 1 : 0; if (now) { U.fog.value = wantFog; U.rain.value = wantRain; litFor = `${wantFog} ${wantRain}`; wet(); relight(); } };
   let from = null, to = MOODS[0], mix = 1;
   const apply = (a, b, k) => {
     for (const key of Object.keys(b)) {
@@ -307,12 +325,14 @@ export function buildWorld(scene, renderer, quality) {
     key.color.copy(U.sun.value); key.intensity = 4.2 * U.power.value; key.position.copy(U.at.value).multiplyScalar(50);
     fill.color.copy(U.sky.value); fill.groundColor.copy(U.deep.value); fill.intensity = 1.1;
     front.color.copy(U.cloud.value).lerp(U.sky.value, 0.5); front.intensity = 0.8;
-    scene.fog.color.copy(U.haze.value);
+    scene.fog.color.copy(U.haze.value); base = U.power.value; wet();
   };
   world.mood = (i, now) => { const m = MOODS[i % MOODS.length]; if (m === to && mix >= 1 && !now) return; from = now ? null : to; to = m; mix = now ? 1 : 0; if (now) { apply(null, to, 1); relight(); } };
   let lit = 0;
   world.tick = (dt, cam) => {
     U.time.value += dt; sky.position.copy(cam.position);
+    const go = (u, v) => (u.value += Math.sign(v - u.value) * Math.min(Math.abs(v - u.value), dt / 4)); go(U.fog, wantFog); go(U.rain, wantRain); wet();
+    if (U.fog.value === wantFog && U.rain.value === wantRain && mix === 1 && litFor !== `${wantFog} ${wantRain}`) { litFor = `${wantFog} ${wantRain}`; relight(); }
     if (mix < 1) { mix = Math.min(1, mix + dt / 5); apply(from, to, mix * mix * (3 - 2 * mix)); if (mix - lit > 0.2 || mix === 1) { relight(); lit = mix === 1 ? 0 : mix; } }
   };
   const lots = []; scene.traverse((o) => { if (o.geometry?.attributes.spot) lots.push([o.geometry, o.geometry.instanceCount]); });
