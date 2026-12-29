@@ -210,11 +210,12 @@ function gameOver() {
   $("sign").hidden = !entry; $("initials").value = store.get("name", ""); $("board").hidden = duo; $("boardnote").textContent = ""; $("save").disabled = false; if (!duo) board();
   go("over");
 }
-async function board(mine) {
-  const show = (list) => $("table").replaceChildren(...(list.length ? list.map((q, i) => { const tr = row([`${i + 1}. ${q.name}`, q.score, `Round ${q.round}`, q.how === "hand" ? "Finger gun" : "Mouse"]); if (mine && q.name === mine.name && q.score === mine.score) tr.className = "me"; return tr; }) : [row(["No scores yet. Yours could be first."])]));
-  $("boardtitle").textContent = "Best on this computer"; show(scores.mine());
-  if (scores.online) try { show(await scores.world()); $("boardtitle").textContent = "Best in the world"; } catch (e) { console.warn(e); $("boardnote").textContent = "Couldn't reach the online scores, so these are from this computer."; }
+async function board(mine, at = ["boardtitle", "table", "boardnote"]) {
+  const [title, table, note] = at.map($), show = (list) => table.replaceChildren(...(list.length ? list.map((q, i) => { const tr = row([`${i + 1}. ${q.name}`, q.score, `Round ${q.round}`, q.how === "hand" ? "Finger gun" : "Mouse"]); if (mine && q.name === mine.name && q.score === mine.score) tr.className = "me"; return tr; }) : [row(["No scores yet. Yours could be first."])]));
+  title.textContent = "Best on this computer"; note.textContent = ""; show(scores.mine());
+  if (scores.online) try { show(await scores.world()); title.textContent = "Best in the world"; } catch (e) { console.warn(e); note.textContent = "Couldn't reach the online scores, so these are from this computer."; }
 }
+$("showscores").onclick = () => { sfx.click(); go("scores"); board(null, ["toptitle", "toptable", "topnote"]); };
 $("sign").onsubmit = async (e) => {
   e.preventDefault(); if (!entry) return; const it = entry; entry = null; $("save").disabled = true; $("initials").blur(); let note = "";
   try { it.name = $("initials").value; Object.assign(it, await scores.add(it)); } catch (err) { console.warn(err); it.name = store.get("name", "YOU"); note = "Saved on this computer. The online table couldn't be reached."; }

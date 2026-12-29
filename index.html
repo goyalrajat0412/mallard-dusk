@@ -29,7 +29,7 @@
   <section data-for="menu" class="open">
     <h1>Mallard Dusk</h1>
     <p class="lead">Make a finger gun. Your hand steers the crosshair and dropping your thumb fires. Flick upwards to reload.</p>
-    <div class="row"><button id="withhand" class="main">Play with your hand</button><button id="withtwo">Two players</button><button id="withmouse">Play with the mouse</button></div>
+    <div class="row"><button id="withhand" class="main">Play with your hand</button><button id="withtwo">Two players</button><button id="withmouse">Play with the mouse</button><button id="showscores">High scores</button></div>
     <p id="note" role="status">Hand control uses your webcam. The video stays on this computer.</p>
     <p id="best"></p>
   </section>
@@ -60,6 +60,14 @@
     </div>
     <p id="gfxnote" hidden>Some light effects are off because they didn't work on this graphics card.</p>
     <div class="row"><button id="gfxcopy">Copy graphics report</button></div>
+  </section>
+
+  <section data-for="scores" class="card">
+    <h2>High scores</h2>
+    <h3 id="toptitle"></h3>
+    <table id="toptable"></table>
+    <p id="topnote" role="status"></p>
+    <div class="row"><button class="tomenu main">Back</button></div>
   </section>
 
   <section data-for="over" class="card">

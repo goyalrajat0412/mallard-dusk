@@ -41,11 +41,12 @@ function string(midi) {
     data: bake(2.8, () => () => { const v = loop[k], nx = loop[(k + 1) % size]; loop[k] = (v + nx) * 0.5 * keep; k = (k + 1) % size; last += (v - last) * 0.75; return last + body(v, 205, 5) * 0.5 + air(v, 108, 4) * 0.5; }, 1) };
 }
 
-const raw = {}, takes = { shot: 3, quack: 5, clap: 3, splash: 3, drop: 4, bird: 3, flap: 2, frog: 2 }, strings = {}; let bakedAll = false;
+let ready = false; const raw = {}, takes = { shot: 3, quack: 5, clap: 3, splash: 3, drop: 4, bird: 3, flap: 2, frog: 2 }, strings = {}; let bakedAll = false;
 export async function prepare() { // a few at a time, so the loading screen stays alive
   if (bakedAll) return; bakedAll = true;
   for (const k of Object.keys(makers)) { raw[k] = Array.from({ length: takes[k] || 1 }, makers[k]); await new Promise((r) => setTimeout(r)); }
   for (let m = 38; m <= 83; m += 3) { strings[m] = string(m); if (m % 2) await new Promise((r) => setTimeout(r)); }
+  ready = true; if (globalThis.navigator?.userActivation?.hasBeenActive) wake(); // clicked while it was still loading
 }
 
 /* ---------- The desk ---------- */
@@ -58,11 +59,13 @@ export function setup(ctx) {
   A = ctx; const limit = A.createDynamicsCompressor(); limit.threshold.value = -9; limit.knee.value = 8; limit.ratio.value = 12; limit.attack.value = 0.002; limit.release.value = 0.16; limit.connect(A.destination);
   all = G(0.85, limit); effects = G(volume, all); nature = G(0.5, effects);
   for (const k in raw) buf[k] = raw[k].map((d) => loaded(d)); for (const m in strings) buf["s" + m] = loaded(strings[m].data);
-  const room = A.createConvolver(); room.buffer = buf.room[0]; wet = G(volume); wet.connect(room); wetT = G(musicVolume * MIX); wetT.connect(room); room.connect(G(0.5, all));
+  const room = A.createConvolver(); room.buffer = loaded(raw.room[0], A.sampleRate); // an echo must match the sound card's own rate, often 48000, or the browser refuses it
+  wet = G(volume); wet.connect(room); wetT = G(musicVolume * MIX); wetT.connect(room); room.connect(G(0.5, all));
   tone_ = A.createBiquadFilter(); tone_.type = "lowpass"; tone_.frequency.value = 16000; tone_.Q.value = 0.4; tunes = G(musicVolume * MIX); duckG = G(1); tunes.connect(duckG).connect(tone_).connect(all);
   beds(); song.t = 0;
 }
 export function wake() {
+  if (!ready) return;
   try { if (!A) { setup(new AudioContext({ latencyHint: "interactive" })); setInterval(() => { if (A.state === "running") schedule(A.currentTime + 0.35); }, 60); document.addEventListener("visibilitychange", () => (document.hidden ? A.suspend() : A.resume())); } A.resume(); } catch (e) { console.warn("No sound:", e); A = null; }
 }
 const glide = (p, v, s = 0.08) => p.setTargetAtTime(v, A.currentTime, s);
