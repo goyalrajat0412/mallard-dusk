@@ -6,7 +6,7 @@ import { Duck, KINDS } from "./duck.js";
 import { Otter } from "./otter.js";
 import { Effects } from "./fx.js";
 import { HandControl } from "./hand.js";
-import { makeScores } from "./scores.js";
+import { makeScores, findOnline } from "./scores.js";
 import { sfx, music, prepare, wake, setVolume, setMusic } from "./audio.js";
 
 const $ = (id) => document.getElementById(id), body = document.body;
@@ -14,7 +14,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), pick = (a) => a[Math.flo
 const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem("mallard-" + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem("mallard-" + k, JSON.stringify(v)); } catch { /* fine without */ } } };
 
-const scores = makeScores(store);
+const scores = makeScores(store); findOnline().then((c) => scores.connect(c));
 
 /* ---------- Stage ---------- */
 

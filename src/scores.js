@@ -1,14 +1,18 @@
-// High scores. Kept on this computer, and also online once ONLINE below is filled in (see SCORES.md).
-export const ONLINE = null; // { project: "my-firebase-project", key: "web API key" }
+// High scores. Kept on this computer, and also online once docs/scores.json is filled in (see SCORES.md).
+export async function findOnline() {
+  if (!location.protocol.startsWith("http")) return null; // opened as a file
+  try { const c = await (await fetch("scores.json", { cache: "no-cache" })).json(); return c.projectId && c.apiKey ? { project: String(c.projectId).trim(), key: String(c.apiKey).trim() } : null; } catch (e) { console.warn("Online scores are off:", e.message); return null; }
+}
 const KEEP = 5, clean = (n) => (String(n || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3) || "YOU");
 const sort = (a) => a.sort((p, q) => q.score - p.score).slice(0, KEEP);
 
-export function makeScores(store, online = ONLINE) {
-  const root = online && `https://firestore.googleapis.com/v1/projects/${online.project}/databases/(default)/documents`, ask = async (path, body) => {
-    const r = await fetch(`${root}${path}key=${online.key}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(6000) }); if (!r.ok) throw new Error("scores " + r.status); return r.json();
+export function makeScores(store, online = null) {
+  const root = () => `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(online.project)}/databases/(default)/documents`, ask = async (path, body) => {
+    const r = await fetch(`${root()}${path}key=${encodeURIComponent(online.key)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(6000) }); if (!r.ok) throw new Error("scores " + r.status); return r.json();
   };
   return {
-    online: !!online,
+    get online() { return !!online; },
+    connect(c) { online = c; },
     mine: () => sort(store.get("table", [])),
     async world() {
       const rows = await ask(":runQuery?", { structuredQuery: { from: [{ collectionId: "scores" }], orderBy: [{ field: { fieldPath: "score" }, direction: "DESCENDING" }], limit: KEEP } });
